@@ -164,7 +164,7 @@ Times are typed as `DAY HH MM AM/PM`. For example, `1 9 30 AM` is 9:30 AM on Day
 
 ---
 
-## How to Test It
+## How to Test the Console App
 
 Start with a clean lot: delete `parking_data.txt` if it exists, then run the console app. Each test lists what to type and what you should see.
 
@@ -220,9 +220,74 @@ Park a truck at `1 11 00 PM` and unpark it at `2 8 30 AM`. Duration is **9 h 30 
 
 Park a few vehicles, choose `0` to exit, then run the program again. It prints **"Loaded saved data"**, and menu `3` shows the same occupied slots. Ticket numbers carry on from where they stopped.
 
-### 9. GUI
+---
 
-Run `parking_gui.exe` and repeat tests 1, 3, 5 and 6 with the panels. The coloured bay grid turns red or green after every action, and errors appear as pop-up messages. **Park** fills the new ticket ID into the Unpark panel for you. Both apps use the same file format, so a `parking_data.txt` made by the console can be copied next to the GUI and opened there.
+## How to Test the GUI
+
+### Build and open it
+
+In Command Prompt:
+
+```cmd
+cd Visual_CPP
+g++ ParkingLot_Win32.cpp ../Code/Time.cpp ../Code/Vehicle.cpp ../Code/Slot.cpp ../Code/Ticket.cpp ../Code/Pricing.cpp ../Code/Member.cpp ../Code/ParkingLot.cpp ../Code/ParkingLotIO.cpp -mwindows -static -o parking_gui.exe
+parking_gui
+```
+
+You can also double-click `parking_gui.exe`. To start with an empty lot, delete `Visual_CPP\parking_data.txt` if it exists.
+
+### 1. Park and unpark
+
+1. Leave the default values in the Park panel (TN01AB1234, Car, Day 1, 9:30 AM) and click **PARK VEHICLE**.
+   - The output shows Ticket 1 at **Floor 1, Slot 3**.
+   - The F1 S3 box turns **red**.
+   - The Unpark panel's Ticket ID is filled with 1.
+2. Leave the Unpark values as they are (Day 1, 11:05 AM) and click **UNPARK & PAY**.
+   - The output shows **Fee Rs. 40**.
+   - F1 S3 turns **green** again.
+
+### 2. Error pop-ups
+
+| What to do | Pop-up message |
+| --- | --- |
+| Park the same plate twice | "This vehicle is already parked." |
+| Clear the Plate box, then Park | "Plate number cannot be empty." |
+| Set Entry Time hour to `13`, then Park | "Invalid time…" |
+| Unpark ticket `99` | "No ticket with ID 99." |
+| Unpark a ticket that's already closed | "Ticket 1 is already closed." |
+| Exit earlier than entry, e.g. 8:00 AM | "Exit time cannot be before entry time." |
+
+### 3. Slot sizes
+
+- Choose Type **Truck** and park plates `T1`, `T2` and `T3`. They go to F1 S6, then F2 S6, and the third shows "no free slot can fit this Truck".
+- Park 5 bikes (`B1` to `B5`). The 5th moves up to a **Medium** slot.
+
+### 4. Overnight stay
+
+- Park with entry Day 1, 11:00 PM.
+- Unpark with exit Day 2, 8:30 AM. The duration is 9 h 30 min, charged across both days.
+
+### 5. Members and pricing
+
+1. In Members, enter plate `TN01AB1234`, name `Mohit Kumar`, plan **VIP**, then click **ADD MEMBER**.
+2. Choose **Peak Hour** in the Pricing list and click **Apply Pricing**. The grid header changes to "Pricing: Peak Hour".
+3. Park that car at Day 1, 9:00 AM, then unpark it at 10:05 AM. The ticket shows **Discount Rs. 30, Fee Rs. 30**.
+
+### 6. Tools
+
+- **Lookup**: enter a ticket ID to see that ticket.
+- **History**: enter `TN01AB1234` to see every visit and the total paid.
+- **Lot Status**: lists every slot and who is parked there.
+- **Report**: shows occupancy, revenue by vehicle type and discounts.
+- **Export CSV**: creates `Visual_CPP\tickets.csv`, which opens in Excel.
+
+### 7. Save and reload
+
+Park a few vehicles, close the window and open `parking_gui` again. The red and green bays come back the same.
+
+### 8. Console and GUI share data
+
+Copy `Code\parking_data.txt` into `Visual_CPP\` and open the GUI. It shows the lot you built in the console app.
 
 ---
 
