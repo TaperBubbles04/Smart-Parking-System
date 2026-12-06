@@ -1,6 +1,10 @@
+// Win32 desktop GUI for the Smart Parking System.
+// It only replaces main.cpp: all parking logic comes from the same classes in Code/.
 #include <windows.h>
-#include <string>
+#include <cstdlib>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #if __has_include("ParkingSystem.h")
 #include "ParkingSystem.h"
@@ -8,263 +12,301 @@
 #include "../Code/ParkingSystem.h"
 #endif
 
-// Global parking lot object
+const char* DATA_FILE = "parking_data.txt";
+const char* CSV_FILE = "tickets.csv";
+
 ParkingLot lot;
 
-// Control IDs
-#define ID_BTN_PARK    101
-#define ID_BTN_UNPARK  102
-#define ID_BTN_LOOKUP  103
-#define ID_BTN_CLEAR   104
+// Button IDs
+enum {
+    ID_BTN_PARK = 101, ID_BTN_UNPARK, ID_BTN_MEMBER, ID_BTN_LOOKUP, ID_BTN_HISTORY,
+    ID_BTN_PRICING, ID_BTN_STATUS, ID_BTN_REPORT, ID_BTN_EXPORT, ID_BTN_CLEAR
+};
 
 // Input controls
-HWND hPlate, hType, hEntryH, hEntryM, hEntryAP;
-HWND hTicketId, hExitH, hExitM, hExitAP;
-HWND hLookupId, hOutput;
-HWND hSlots[MAX_SLOTS];
+HWND hPlate, hType, hEntryD, hEntryH, hEntryM, hEntryAP;
+HWND hTicketId, hExitD, hExitH, hExitM, hExitAP;
+HWND hMemPlate, hMemName, hMemPlan;
+HWND hLookupId, hHistPlate, hPricing;
+HWND hOutput, hBaysGroup;
+std::vector<HWND> hSlots;   // one box per slot, floor by floor
 
-// Brushes and Fonts for visual appearance
-HBRUSH hBgBrush = NULL;
-HBRUSH hBrushFree = NULL;
-HBRUSH hBrushBusy = NULL;
-HFONT hFont = NULL;
-HFONT hFontBold = NULL;
-HFONT hFontTitle = NULL;
-HFONT hFontMono = NULL;
+// Colors and fonts
+HBRUSH hBgBrush, hBrushFree, hBrushBusy;
+HFONT hFont, hFontBold, hFontTitle, hFontMono;
 
-// Helper to convert GUI time inputs into a Time object
-Time getTime(HWND hH, HWND hM, HWND hAP) {
-    char bH[10], bM[10], bAP[10];
-    GetWindowTextA(hH, bH, 10);
-    GetWindowTextA(hM, bM, 10);
-    GetWindowTextA(hAP, bAP, 10);
+// ---------- Small helpers to create controls ----------
 
-    int h = atoi(bH);
-    int m = atoi(bM);
-    std::string ap = bAP;
-
-    if (ap == "PM" && h != 12) h += 12;
-    if (ap == "AM" && h == 12) h = 0;
-
-    return Time(h, m);
+HWND makeControl(HWND parent, const char* cls, const char* text, DWORD style,
+                 int x, int y, int w, int h, int id, HFONT font) {
+    HWND ctl = CreateWindowA(cls, text, WS_VISIBLE | WS_CHILD | style, x, y, w, h,
+                             parent, (HMENU)(INT_PTR)id, NULL, NULL);
+    SendMessage(ctl, WM_SETFONT, (WPARAM)font, TRUE);
+    return ctl;
 }
 
-// Update the 10 visual slot bays
-void updateSlots(HWND hWnd) {
-    for (int i = 0; i < lot.getTotalSlots(); i++) {
-        std::string txt = "Slot " + std::to_string(i + 1) + ": ";
-        txt += lot.isSlotFree(i + 1) ? "FREE" : "OCCUPIED";
-        SetWindowTextA(hSlots[i], txt.c_str());
+HWND makeLabel(HWND p, const char* text, int x, int y, int w) {
+    return makeControl(p, "STATIC", text, 0, x, y, w, 20, 0, hFont);
+}
+
+HWND makeEdit(HWND p, const char* text, int x, int y, int w) {
+    return makeControl(p, "EDIT", text, WS_BORDER | ES_AUTOHSCROLL, x, y, w, 24, 0, hFont);
+}
+
+HWND makeNumber(HWND p, const char* text, int x, int y, int w) {
+    HWND ctl = makeControl(p, "EDIT", text, WS_BORDER | ES_NUMBER | ES_CENTER, x, y, w, 24, 0, hFont);
+    SendMessage(ctl, EM_SETLIMITTEXT, 6, 0);
+    return ctl;
+}
+
+HWND makeButton(HWND p, const char* text, int x, int y, int w, int h, int id) {
+    return makeControl(p, "BUTTON", text, BS_PUSHBUTTON, x, y, w, h, id, hFontBold);
+}
+
+HWND makeGroup(HWND p, const char* text, int x, int y, int w, int h) {
+    return makeControl(p, "BUTTON", text, BS_GROUPBOX, x, y, w, h, 0, hFontBold);
+}
+
+HWND makeCombo(HWND p, int x, int y, int w, const std::vector<const char*>& items, int selected) {
+    HWND ctl = makeControl(p, "COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL, x, y, w, 150, 0, hFont);
+    for (const char* item : items) {
+        SendMessageA(ctl, CB_ADDSTRING, 0, (LPARAM)item);
     }
+    SendMessage(ctl, CB_SETCURSEL, selected, 0);
+    return ctl;
+}
+
+// ---------- Helpers to read input ----------
+
+std::string getText(HWND h) {
+    char buf[256];
+    GetWindowTextA(h, buf, 256);
+    return buf;
+}
+
+int getInt(HWND h, const std::string& field) {
+    std::string s = getText(h);
+    if (s.empty()) {
+        throw InvalidInputException(field + " is empty.");
+    }
+    return atoi(s.c_str());
+}
+
+int getChoice(HWND combo) {
+    return (int)SendMessage(combo, CB_GETCURSEL, 0, 0);
+}
+
+Time readTime(HWND hD, HWND hH, HWND hM, HWND hAP) {
+    std::string period = (getChoice(hAP) == 0) ? "AM" : "PM";
+    return Time::fromTwelveHour(getInt(hD, "Day"), getInt(hH, "Hour"), getInt(hM, "Minute"), period);
+}
+
+// ---------- Output and slot grid ----------
+
+// Multi-line edit controls need \r\n line breaks
+void showOutput(const std::string& text) {
+    std::string out;
+    for (char c : text) {
+        if (c == '\n') out += '\r';
+        out += c;
+    }
+    SetWindowTextA(hOutput, out.c_str());
+}
+
+bool isBayFree(int index) {
+    for (const Floor& f : lot.getFloors()) {
+        if (index < (int)f.getSlots().size()) return f.getSlots()[index].isFree();
+        index -= (int)f.getSlots().size();
+    }
+    return true;
+}
+
+void refreshBays(HWND hWnd) {
+    int i = 0;
+    for (const Floor& f : lot.getFloors()) {
+        for (const Slot& s : f.getSlots()) {
+            std::string txt = "S" + std::to_string(s.getNumber()) + " " + s.getSizeName()
+                            + (s.isFree() ? " - FREE" : " - BUSY");
+            SetWindowTextA(hSlots[i++], txt.c_str());
+        }
+    }
+    std::string title = "Parking Bays - " + std::to_string(lot.getFreeSlots()) + "/"
+                      + std::to_string(lot.getTotalSlots()) + " free  |  Pricing: " + lot.getPricingName();
+    SetWindowTextA(hBaysGroup, title.c_str());
     InvalidateRect(hWnd, NULL, TRUE);
+}
+
+// ---------- Build the window ----------
+
+void createControls(HWND hWnd) {
+    makeControl(hWnd, "STATIC", "SMART PARKING LOT MANAGEMENT SYSTEM", SS_CENTER,
+                20, 12, 955, 25, 0, hFontTitle);
+
+    // Slot grid: one row per floor
+    hBaysGroup = makeGroup(hWnd, "", 20, 42, 955, 100);
+    for (const Floor& f : lot.getFloors()) {
+        int y = 68 + (f.getNumber() - 1) * 34;
+        std::string label = "Floor " + std::to_string(f.getNumber());
+        makeControl(hWnd, "STATIC", label.c_str(), 0, 35, y + 3, 60, 20, 0, hFontBold);
+        for (size_t s = 0; s < f.getSlots().size(); s++) {
+            hSlots.push_back(makeControl(hWnd, "STATIC", "", SS_CENTER | WS_BORDER,
+                                         100 + (int)s * 143, y, 136, 26, 0, hFontBold));
+        }
+    }
+
+    std::vector<const char*> ampm = {"AM", "PM"};
+
+    // Park panel
+    makeGroup(hWnd, "1. Park Vehicle", 20, 152, 310, 215);
+    makeLabel(hWnd, "Plate:", 35, 182, 85);       hPlate = makeEdit(hWnd, "TN01AB1234", 125, 180, 180);
+    makeLabel(hWnd, "Type:", 35, 217, 85);        hType = makeCombo(hWnd, 125, 215, 180, {"Bike (small slot)", "Car (medium slot)", "Truck (large slot)"}, 1);
+    makeLabel(hWnd, "Entry Day:", 35, 252, 85);   hEntryD = makeNumber(hWnd, "1", 125, 250, 40);
+    makeLabel(hWnd, "(1 = first day)", 172, 252, 140);
+    makeLabel(hWnd, "Entry Time:", 35, 287, 85);  hEntryH = makeNumber(hWnd, "9", 125, 285, 32);
+    makeLabel(hWnd, ":", 161, 287, 8);            hEntryM = makeNumber(hWnd, "30", 171, 285, 32);
+    hEntryAP = makeCombo(hWnd, 210, 285, 60, ampm, 0);
+    makeButton(hWnd, "PARK VEHICLE", 125, 322, 150, 34, ID_BTN_PARK);
+
+    // Unpark panel
+    makeGroup(hWnd, "2. Unpark Vehicle (Exit && Billing)", 342, 152, 310, 215);
+    makeLabel(hWnd, "Ticket ID:", 357, 182, 85);  hTicketId = makeNumber(hWnd, "1", 447, 180, 60);
+    makeLabel(hWnd, "Exit Day:", 357, 217, 85);   hExitD = makeNumber(hWnd, "1", 447, 215, 40);
+    makeLabel(hWnd, "Exit Time:", 357, 252, 85);  hExitH = makeNumber(hWnd, "11", 447, 250, 32);
+    makeLabel(hWnd, ":", 483, 252, 8);            hExitM = makeNumber(hWnd, "05", 493, 250, 32);
+    hExitAP = makeCombo(hWnd, 532, 250, 60, ampm, 0);
+    makeButton(hWnd, "UNPARK && PAY", 447, 322, 160, 34, ID_BTN_UNPARK);
+
+    // Members panel
+    makeGroup(hWnd, "3. Members", 665, 152, 310, 215);
+    makeLabel(hWnd, "Plate:", 680, 182, 85);      hMemPlate = makeEdit(hWnd, "", 770, 180, 190);
+    makeLabel(hWnd, "Name:", 680, 217, 85);       hMemName = makeEdit(hWnd, "", 770, 215, 190);
+    makeLabel(hWnd, "Plan:", 680, 252, 85);
+    hMemPlan = makeCombo(hWnd, 770, 250, 190, {"Monthly Pass (30% off)", "VIP (50% off)"}, 0);
+    makeButton(hWnd, "ADD MEMBER", 770, 322, 150, 34, ID_BTN_MEMBER);
+
+    // Output + tools
+    makeGroup(hWnd, "4. Output && Tools", 20, 377, 955, 265);
+    hOutput = makeControl(hWnd, "EDIT", "System ready.\r\nEnter details above to park or unpark.",
+                          WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
+                          35, 402, 610, 225, 0, hFontMono);
+
+    makeLabel(hWnd, "Ticket ID:", 665, 405, 75);  hLookupId = makeNumber(hWnd, "1", 745, 403, 100);
+    makeButton(hWnd, "Lookup", 855, 401, 105, 28, ID_BTN_LOOKUP);
+    makeLabel(hWnd, "Plate:", 665, 440, 75);      hHistPlate = makeEdit(hWnd, "", 745, 438, 100);
+    makeButton(hWnd, "History", 855, 436, 105, 28, ID_BTN_HISTORY);
+    makeLabel(hWnd, "Pricing:", 665, 475, 75);
+    hPricing = makeCombo(hWnd, 745, 473, 215, {"Hourly", "Peak Hour (+50% at busy times)", "Day Pass (8 h rate per 24 h)"},
+                         lot.getPricingType() - 1);
+    makeButton(hWnd, "Apply Pricing", 745, 506, 215, 28, ID_BTN_PRICING);
+    makeButton(hWnd, "Lot Status", 665, 545, 145, 30, ID_BTN_STATUS);
+    makeButton(hWnd, "Report", 815, 545, 145, 30, ID_BTN_REPORT);
+    makeButton(hWnd, "Export CSV", 665, 582, 145, 30, ID_BTN_EXPORT);
+    makeButton(hWnd, "Clear Output", 815, 582, 145, 30, ID_BTN_CLEAR);
+
+    refreshBays(hWnd);
+}
+
+// ---------- Button actions (any error is thrown as a ParkingException) ----------
+
+void handleButton(HWND hWnd, int id) {
+    std::ostringstream out;
+
+    switch (id) {
+    case ID_BTN_PARK: {
+        std::shared_ptr<Vehicle> v = makeVehicle(getChoice(hType) + 1, getText(hPlate));
+        int ticketId = lot.park(v, readTime(hEntryD, hEntryH, hEntryM, hEntryAP));
+        out << lot.getTicket(ticketId);   // overloaded <<
+        if (lot.isMember(v->getPlate())) {
+            const Member& m = lot.getMember(v->getPlate());
+            out << "Member " << m.getName() << " (" << m.getPlanName() << "): "
+                << m.getDiscountPercent() << "% off at exit.\n";
+        }
+        SetWindowTextA(hTicketId, std::to_string(ticketId).c_str());   // ready for unpark
+        lot.saveToFile(DATA_FILE);
+        break;
+    }
+    case ID_BTN_UNPARK: {
+        int ticketId = getInt(hTicketId, "Ticket ID");
+        lot.unpark(ticketId, readTime(hExitD, hExitH, hExitM, hExitAP));
+        out << lot.getTicket(ticketId);
+        lot.saveToFile(DATA_FILE);
+        break;
+    }
+    case ID_BTN_MEMBER: {
+        Member m(getText(hMemPlate), getText(hMemName), getChoice(hMemPlan) + 1);
+        lot.addMember(m);
+        out << "Member saved: " << m.getName() << " - " << m.getPlate()
+            << " (" << m.getPlanName() << ", " << m.getDiscountPercent() << "% off)\n";
+        lot.saveToFile(DATA_FILE);
+        break;
+    }
+    case ID_BTN_LOOKUP:
+        out << lot.getTicket(getInt(hLookupId, "Ticket ID"));
+        break;
+    case ID_BTN_HISTORY:
+        lot.writeHistory(out, getText(hHistPlate));
+        break;
+    case ID_BTN_PRICING:
+        lot.setPricing(getChoice(hPricing) + 1);
+        out << "Pricing plan is now: " << lot.getPricingName() << "\n";
+        lot.saveToFile(DATA_FILE);
+        break;
+    case ID_BTN_STATUS:
+        lot.writeStatus(out);
+        break;
+    case ID_BTN_REPORT:
+        lot.writeReport(out);
+        break;
+    case ID_BTN_EXPORT:
+        lot.exportCSV(CSV_FILE);
+        out << "All tickets exported to " << CSV_FILE << "\n";
+        break;
+    case ID_BTN_CLEAR:
+        out << "Output cleared.\nReady for new actions...";
+        break;
+    default:
+        return;
+    }
+
+    showOutput(out.str());
+    refreshBays(hWnd);
 }
 
 LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
-    case WM_CREATE: {
-        // Create clean modern fonts
-        hFont = CreateFontA(15, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Segoe UI");
-        hFontBold = CreateFontA(15, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Segoe UI");
-        hFontTitle = CreateFontA(19, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Segoe UI");
-        hFontMono = CreateFontA(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Consolas");
-
-        // Create soft background and slot status colors
-        hBgBrush = CreateSolidBrush(RGB(245, 247, 250));
-        hBrushFree = CreateSolidBrush(RGB(220, 252, 231));   // Soft Green
-        hBrushBusy = CreateSolidBrush(RGB(254, 226, 226));   // Soft Red
-
-        // Title Header
-        HWND hTitle = CreateWindowA("STATIC", "SMART PARKING LOT MANAGEMENT SYSTEM",
-            WS_VISIBLE | WS_CHILD | SS_CENTER, 20, 12, 730, 25, hWnd, NULL, NULL, NULL);
-        SendMessage(hTitle, WM_SETFONT, (WPARAM)hFontTitle, TRUE);
-
-        // Section 1: Live Slots Grid (2 rows of 5)
-        HWND grpSlots = CreateWindowA("BUTTON", "Parking Bays Status (10 Slots)",
-            WS_VISIBLE | WS_CHILD | BS_GROUPBOX, 20, 42, 730, 98, hWnd, NULL, NULL, NULL);
-        SendMessage(grpSlots, WM_SETFONT, (WPARAM)hFontBold, TRUE);
-
-        for (int i = 0; i < MAX_SLOTS; i++) {
-            int x = (i < 5) ? (35 + i * 140) : (35 + (i - 5) * 140);
-            int y = (i < 5) ? 68 : 100;
-            hSlots[i] = CreateWindowA("STATIC", "",
-                WS_VISIBLE | WS_CHILD | SS_CENTER | WS_BORDER,
-                x, y, 130, 24, hWnd, NULL, NULL, NULL);
-            SendMessage(hSlots[i], WM_SETFONT, (WPARAM)hFontBold, TRUE);
-        }
-
-        // Section 2: Park Vehicle Panel
-        HWND grpPark = CreateWindowA("BUTTON", "1. Park Vehicle (Intake)",
-            WS_VISIBLE | WS_CHILD | BS_GROUPBOX, 20, 150, 355, 215, hWnd, NULL, NULL, NULL);
-        SendMessage(grpPark, WM_SETFONT, (WPARAM)hFontBold, TRUE);
-
-        HWND lbl1 = CreateWindowA("STATIC", "Plate Number:", WS_VISIBLE | WS_CHILD, 35, 180, 95, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(lbl1, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hPlate = CreateWindowA("EDIT", "TN01AB1234", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, 135, 178, 120, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hPlate, WM_SETFONT, (WPARAM)hFont, TRUE);
-
-        HWND lbl2 = CreateWindowA("STATIC", "Vehicle Type:", WS_VISIBLE | WS_CHILD, 35, 215, 95, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(lbl2, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hType = CreateWindowA("EDIT", "2", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_NUMBER | ES_CENTER, 135, 213, 30, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hType, WM_SETFONT, (WPARAM)hFont, TRUE);
-        HWND lbl2Hint = CreateWindowA("STATIC", "(1=Bike, 2=Car, 3=Truck)", WS_VISIBLE | WS_CHILD, 172, 215, 190, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(lbl2Hint, WM_SETFONT, (WPARAM)hFont, TRUE);
-
-        HWND lbl3 = CreateWindowA("STATIC", "Entry Time:", WS_VISIBLE | WS_CHILD, 35, 250, 95, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(lbl3, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hEntryH = CreateWindowA("EDIT", "09", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_NUMBER | ES_CENTER, 135, 248, 30, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hEntryH, WM_SETFONT, (WPARAM)hFont, TRUE);
-        HWND c1 = CreateWindowA("STATIC", ":", WS_VISIBLE | WS_CHILD | SS_CENTER, 168, 250, 8, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(c1, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hEntryM = CreateWindowA("EDIT", "30", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_NUMBER | ES_CENTER, 180, 248, 30, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hEntryM, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hEntryAP = CreateWindowA("EDIT", "AM", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_CENTER, 218, 248, 36, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hEntryAP, WM_SETFONT, (WPARAM)hFont, TRUE);
-
-        HWND btnPark = CreateWindowA("BUTTON", "PARK VEHICLE", WS_VISIBLE | WS_CHILD | BS_PUSHBUTTON,
-            135, 295, 140, 36, hWnd, (HMENU)ID_BTN_PARK, NULL, NULL);
-        SendMessage(btnPark, WM_SETFONT, (WPARAM)hFontBold, TRUE);
-
-        // Section 3: Unpark Vehicle Panel
-        HWND grpUnpark = CreateWindowA("BUTTON", "2. Unpark Vehicle (Exit & Billing)",
-            WS_VISIBLE | WS_CHILD | BS_GROUPBOX, 395, 150, 355, 215, hWnd, NULL, NULL, NULL);
-        SendMessage(grpUnpark, WM_SETFONT, (WPARAM)hFontBold, TRUE);
-
-        HWND lbl4 = CreateWindowA("STATIC", "Ticket ID:", WS_VISIBLE | WS_CHILD, 410, 180, 90, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(lbl4, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hTicketId = CreateWindowA("EDIT", "1", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_NUMBER | ES_CENTER, 505, 178, 60, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hTicketId, WM_SETFONT, (WPARAM)hFont, TRUE);
-
-        HWND lbl5 = CreateWindowA("STATIC", "Exit Time:", WS_VISIBLE | WS_CHILD, 410, 230, 90, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(lbl5, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hExitH = CreateWindowA("EDIT", "11", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_NUMBER | ES_CENTER, 505, 228, 30, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hExitH, WM_SETFONT, (WPARAM)hFont, TRUE);
-        HWND c2 = CreateWindowA("STATIC", ":", WS_VISIBLE | WS_CHILD | SS_CENTER, 538, 230, 8, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(c2, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hExitM = CreateWindowA("EDIT", "05", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_NUMBER | ES_CENTER, 550, 228, 30, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hExitM, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hExitAP = CreateWindowA("EDIT", "AM", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_CENTER, 588, 228, 36, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hExitAP, WM_SETFONT, (WPARAM)hFont, TRUE);
-
-        HWND btnUnpark = CreateWindowA("BUTTON", "UNPARK & CALCULATE FEE", WS_VISIBLE | WS_CHILD | BS_PUSHBUTTON,
-            505, 295, 210, 36, hWnd, (HMENU)ID_BTN_UNPARK, NULL, NULL);
-        SendMessage(btnUnpark, WM_SETFONT, (WPARAM)hFontBold, TRUE);
-
-        // Section 4: Output and Details
-        HWND grpOutput = CreateWindowA("BUTTON", "3. Ticket Receipt & System Output",
-            WS_VISIBLE | WS_CHILD | BS_GROUPBOX, 20, 380, 730, 230, hWnd, NULL, NULL, NULL);
-        SendMessage(grpOutput, WM_SETFONT, (WPARAM)hFontBold, TRUE);
-
-        hOutput = CreateWindowA("EDIT", "System Ready.\r\nEnter details above to Park or Unpark.",
-            WS_VISIBLE | WS_CHILD | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
-            35, 410, 520, 185, hWnd, NULL, NULL, NULL);
-        SendMessage(hOutput, WM_SETFONT, (WPARAM)hFontMono, TRUE);
-
-        HWND lbl6 = CreateWindowA("STATIC", "Ticket Lookup:", WS_VISIBLE | WS_CHILD, 575, 415, 120, 20, hWnd, NULL, NULL, NULL);
-        SendMessage(lbl6, WM_SETFONT, (WPARAM)hFont, TRUE);
-        hLookupId = CreateWindowA("EDIT", "1", WS_VISIBLE | WS_CHILD | WS_BORDER | ES_NUMBER | ES_CENTER, 575, 440, 45, 24, hWnd, NULL, NULL, NULL);
-        SendMessage(hLookupId, WM_SETFONT, (WPARAM)hFont, TRUE);
-        HWND btnLookup = CreateWindowA("BUTTON", "Lookup", WS_VISIBLE | WS_CHILD | BS_PUSHBUTTON, 628, 438, 90, 28, hWnd, (HMENU)ID_BTN_LOOKUP, NULL, NULL);
-        SendMessage(btnLookup, WM_SETFONT, (WPARAM)hFont, TRUE);
-
-        HWND btnClear = CreateWindowA("BUTTON", "Clear Output", WS_VISIBLE | WS_CHILD | BS_PUSHBUTTON, 575, 495, 143, 32, hWnd, (HMENU)ID_BTN_CLEAR, NULL, NULL);
-        SendMessage(btnClear, WM_SETFONT, (WPARAM)hFont, TRUE);
-
-        updateSlots(hWnd);
+    case WM_CREATE:
+        hFont      = CreateFontA(15, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Segoe UI");
+        hFontBold  = CreateFontA(15, 0, 0, 0, FW_BOLD,   0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Segoe UI");
+        hFontTitle = CreateFontA(19, 0, 0, 0, FW_BOLD,   0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Segoe UI");
+        hFontMono  = CreateFontA(14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, DEFAULT_QUALITY, 0, "Consolas");
+        hBgBrush   = CreateSolidBrush(RGB(245, 247, 250));
+        hBrushFree = CreateSolidBrush(RGB(220, 252, 231));   // soft green
+        hBrushBusy = CreateSolidBrush(RGB(254, 226, 226));   // soft red
+        createControls(hWnd);
         break;
-    }
-
-    case WM_CTLCOLORDLG:
-        return (INT_PTR)hBgBrush;
 
     case WM_CTLCOLORSTATIC: {
         HDC hdc = (HDC)wParam;
         HWND hCtrl = (HWND)lParam;
-
-        for (int i = 0; i < lot.getTotalSlots(); i++) {
+        for (size_t i = 0; i < hSlots.size(); i++) {
             if (hCtrl == hSlots[i]) {
-                if (lot.isSlotFree(i + 1)) {
-                    SetTextColor(hdc, RGB(22, 101, 52));
-                    SetBkColor(hdc, RGB(220, 252, 231));
-                    return (INT_PTR)hBrushFree;
-                } else {
-                    SetTextColor(hdc, RGB(153, 27, 27));
-                    SetBkColor(hdc, RGB(254, 226, 226));
-                    return (INT_PTR)hBrushBusy;
-                }
+                bool free = isBayFree((int)i);
+                SetTextColor(hdc, free ? RGB(22, 101, 52) : RGB(153, 27, 27));
+                SetBkColor(hdc, free ? RGB(220, 252, 231) : RGB(254, 226, 226));
+                return (INT_PTR)(free ? hBrushFree : hBrushBusy);
             }
         }
         SetBkColor(hdc, RGB(245, 247, 250));
         return (INT_PTR)hBgBrush;
     }
 
-    case WM_COMMAND: {
-        int id = LOWORD(wParam);
-
-        if (id == ID_BTN_PARK) {
-            char plate[30], typeStr[10];
-            GetWindowTextA(hPlate, plate, 30);
-            GetWindowTextA(hType, typeStr, 10);
-            int type = atoi(typeStr);
-
-            if (strlen(plate) == 0) {
-                MessageBoxA(hWnd, "Please enter a plate number!", "Input Error", MB_OK);
-                break;
-            }
-
-            Time entry = getTime(hEntryH, hEntryM, hEntryAP);
-            int ticketId = lot.park(Vehicle(plate, type), entry);
-
-            if (ticketId == 0) {
-                MessageBoxA(hWnd, "Sorry, the parking lot is full!", "Lot Full", MB_OK);
-            } else if (ticketId == -1) {
-                MessageBoxA(hWnd, "This vehicle is already parked!", "Duplicate Vehicle", MB_OK);
-            } else {
-                std::ostringstream ss;
-                ss << lot.getTicket(ticketId); // Uses overloaded operator<<
-                SetWindowTextA(hOutput, ss.str().c_str());
-                updateSlots(hWnd);
-                MessageBoxA(hWnd, "Vehicle Parked Successfully!", "Success", MB_OK);
-            }
-        }
-        else if (id == ID_BTN_UNPARK) {
-            char idStr[10];
-            GetWindowTextA(hTicketId, idStr, 10);
-            int ticketId = atoi(idStr);
-
-            Time exit = getTime(hExitH, hExitM, hExitAP);
-            int fee = lot.unpark(ticketId, exit);
-
-            if (fee == -1) {
-                MessageBoxA(hWnd, "Invalid or already closed ticket!", "Error", MB_OK);
-            } else if (fee == -2) {
-                MessageBoxA(hWnd, "Exit time cannot be before entry time!", "Chronology Error", MB_OK);
-            } else {
-                std::ostringstream ss;
-                ss << lot.getTicket(ticketId); // Shows closed ticket
-                SetWindowTextA(hOutput, ss.str().c_str());
-                updateSlots(hWnd);
-                std::string msg = "Vehicle unparked! Fee: Rs. " + std::to_string(fee);
-                MessageBoxA(hWnd, msg.c_str(), "Receipt", MB_OK);
-            }
-        }
-        else if (id == ID_BTN_LOOKUP) {
-            char idStr[10];
-            GetWindowTextA(hLookupId, idStr, 10);
-            int ticketId = atoi(idStr);
-
-            if (lot.isValidTicket(ticketId)) {
-                std::ostringstream ss;
-                ss << lot.getTicket(ticketId);
-                SetWindowTextA(hOutput, ss.str().c_str());
-            } else {
-                MessageBoxA(hWnd, "Ticket not found!", "Lookup Error", MB_OK);
-            }
-        }
-        else if (id == ID_BTN_CLEAR) {
-            SetWindowTextA(hOutput, "Output cleared.\r\nReady for new actions...");
+    case WM_COMMAND:
+        try {
+            handleButton(hWnd, LOWORD(wParam));
+        } catch (const ParkingException& e) {   // every system error ends up here
+            MessageBoxA(hWnd, e.what(), "Error", MB_OK | MB_ICONWARNING);
         }
         break;
-    }
 
     case WM_DESTROY:
         DeleteObject(hBgBrush);
@@ -284,23 +326,19 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
+    lot.loadFromFile(DATA_FILE);   // restore the saved lot, if any
+
     WNDCLASSA wc = {};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
     wc.lpszClassName = "SmartParkingGUIClass";
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     wc.hbrBackground = CreateSolidBrush(RGB(245, 247, 250));
-
     RegisterClassA(&wc);
 
-    HWND hWnd = CreateWindowA(
-        wc.lpszClassName,
-        "Smart Parking Lot Management System - GUI",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 785, 660,
-        NULL, NULL, hInstance, NULL
-    );
-
+    HWND hWnd = CreateWindowA(wc.lpszClassName, "Smart Parking Lot Management System - GUI",
+                              WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+                              CW_USEDEFAULT, CW_USEDEFAULT, 1010, 705, NULL, NULL, hInstance, NULL);
     if (!hWnd) return 0;
 
     ShowWindow(hWnd, nCmdShow);
@@ -311,6 +349,5 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }
-
     return (int)msg.wParam;
 }

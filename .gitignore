@@ -46,3 +46,7 @@ build/
 cmake-build-*/
 CMakeFiles/
 CMakeCache.txt
+
+# Runtime data created by the apps
+parking_data.txt
+tickets.csv

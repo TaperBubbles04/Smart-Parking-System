@@ -2,17 +2,22 @@
 
 Ticket::Ticket() {
     id = 0;
+    floorNumber = 0;
     slotNumber = 0;
     fee = 0;
+    discount = 0;
     active = false;
 }
 
-Ticket::Ticket(int ticketId, const Vehicle& v, int slotNo, const Time& entry) {
+Ticket::Ticket(int ticketId, std::shared_ptr<Vehicle> v, int floorNo, int slotNo, const Time& entry) {
     id = ticketId;
     vehicle = v;
+    floorNumber = floorNo;
     slotNumber = slotNo;
     entryTime = entry;
+    exitTime = entry;
     fee = 0;
+    discount = 0;
     active = true;
 }
 
@@ -20,8 +25,12 @@ int Ticket::getId() const {
     return id;
 }
 
-Vehicle Ticket::getVehicle() const {
-    return vehicle;
+const Vehicle& Ticket::getVehicle() const {
+    return *vehicle;
+}
+
+int Ticket::getFloorNumber() const {
+    return floorNumber;
 }
 
 int Ticket::getSlotNumber() const {
@@ -40,20 +49,18 @@ int Ticket::getFee() const {
     return fee;
 }
 
+int Ticket::getDiscount() const {
+    return discount;
+}
+
 bool Ticket::isActive() const {
     return active;
 }
 
-void Ticket::close(const Time& exit) {
+void Ticket::close(const Time& exit, int finalFee, int discountAmount) {
     exitTime = exit;
-
-    int minutes = exit - entryTime;      // uses overloaded operator-
-    int hours = (minutes + 59) / 60;     // round up to full hours
-    if (hours < 1) {
-        hours = 1;                       // minimum 1 hour charge
-    }
-
-    fee = hours * vehicle.getRatePerHour();
+    fee = finalFee;
+    discount = discountAmount;
     active = false;
 }
 
@@ -62,13 +69,18 @@ std::ostream& operator<<(std::ostream& out, const Ticket& t) {
     out << "Ticket ID : " << t.getId() << "\n";
     out << "Vehicle   : " << t.getVehicle().getPlate()
         << " (" << t.getVehicle().getTypeName() << ")\n";
-    out << "Slot      : " << t.getSlotNumber() << "\n";
+    out << "Slot      : Floor " << t.getFloorNumber() << ", Slot " << t.getSlotNumber() << "\n";
     out << "Entry     : " << t.getEntryTime() << "\n";
 
     if (t.isActive()) {
         out << "Status    : PARKED\n";
     } else {
+        int minutes = t.getExitTime() - t.getEntryTime();   // overloaded operator-
         out << "Exit      : " << t.getExitTime() << "\n";
+        out << "Duration  : " << minutes / 60 << " h " << minutes % 60 << " min\n";
+        if (t.getDiscount() > 0) {
+            out << "Discount  : Rs. " << t.getDiscount() << " (member)\n";
+        }
         out << "Fee       : Rs. " << t.getFee() << "\n";
         out << "Status    : CLOSED\n";
     }
