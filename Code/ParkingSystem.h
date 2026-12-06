@@ -41,6 +41,16 @@ public:
 };
 
 
+// ===================== inRange<T> (function template) =====================
+// True when lo <= value <= hi. One definition works for int, double, char, ...
+// because the compiler writes a separate copy for each type it is called with.
+// It lives in the header because the compiler needs the full body at every call.
+template <typename T>
+bool inRange(T value, T lo, T hi) {
+    return value >= lo && value <= hi;
+}
+
+
 // ===================== Repository<K, V> (template) =====================
 // A small generic store built on std::map. Used for tickets, members and the plate index.
 template <typename K, typename V>

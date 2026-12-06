@@ -303,8 +303,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_COMMAND:
         try {
             handleButton(hWnd, LOWORD(wParam));
-        } catch (const ParkingException& e) {   // every system error ends up here
+        } catch (const ParkingException& e) {   // every parking error (derived types first, base last)
             MessageBoxA(hWnd, e.what(), "Error", MB_OK | MB_ICONWARNING);
+        } catch (const std::exception& e) {     // anything else from the standard library
+            MessageBoxA(hWnd, e.what(), "Unexpected error", MB_OK | MB_ICONERROR);
+        } catch (...) {                         // last resort: any other thrown type
+            MessageBoxA(hWnd, "Unknown error.", "Error", MB_OK | MB_ICONERROR);
         }
         break;
 

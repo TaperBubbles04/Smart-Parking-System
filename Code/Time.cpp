@@ -10,10 +10,10 @@ Time::Time() {
 }
 
 Time::Time(int d, int h, int m) {
-    if (d < 1 || d > 999) {
+    if (!inRange(d, 1, 999)) {
         throw InvalidTimeException("Day must be between 1 and 999.");
     }
-    if (h < 0 || h > 23 || m < 0 || m > 59) {
+    if (!inRange(h, 0, 23) || !inRange(m, 0, 59)) {
         throw InvalidTimeException("Invalid time of day.");
     }
     day = d;
@@ -25,7 +25,7 @@ Time Time::fromTwelveHour(int d, int h12, int m, std::string period) {
     for (char& c : period) {
         c = (char)std::toupper((unsigned char)c);
     }
-    if (h12 < 1 || h12 > 12 || m < 0 || m > 59 || (period != "AM" && period != "PM")) {
+    if (!inRange(h12, 1, 12) || !inRange(m, 0, 59) || (period != "AM" && period != "PM")) {
         throw InvalidTimeException("Invalid time. Hour is 1-12, minute is 0-59, then AM or PM.");
     }
     int h = h12 % 12;        // 12 AM -> 0

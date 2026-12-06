@@ -69,5 +69,5 @@ wine parking_gui.exe
 
 1. `WinMain` loads `parking_data.txt`, then creates the window.
 2. `WM_CREATE` builds every control with small helpers (`makeLabel`, `makeEdit`, `makeCombo`, `makeButton`…). The bay grid is built from `lot.getFloors()`, so it adapts if the floor layout constants change.
-3. `WM_COMMAND` calls `handleButton()` inside **one `try/catch`**. Each button calls one `ParkingLot` method, writes the result into an `ostringstream` (the same `operator<<` and `write…()` functions the console uses), and saves the lot.
+3. `WM_COMMAND` calls `handleButton()` inside a `try` followed by ordered handlers: `ParkingException` (shown as a warning pop-up), `std::exception` and `catch (...)` (shown as error pop-ups). Each button calls one `ParkingLot` method, writes the result into an `ostringstream` (the same `operator<<` and `write…()` functions the console uses), and saves the lot.
 4. `refreshBays()` updates the grid text, and `WM_CTLCOLORSTATIC` colours each bay green or red.

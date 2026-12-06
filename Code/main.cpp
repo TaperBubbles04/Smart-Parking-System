@@ -30,7 +30,7 @@ int readInt(const string& prompt, int minValue, int maxValue)
         istringstream in(readLine(prompt));
         int value;
         string extra;
-        if (in >> value && !(in >> extra) && value >= minValue && value <= maxValue)
+        if (in >> value && !(in >> extra) && inRange(value, minValue, maxValue))
         {
             return value;
         }
@@ -84,8 +84,17 @@ void doPark(ParkingLot &lot)
 void doUnpark(ParkingLot &lot)
 {
     int id = readInt("Enter ticket ID: ", 1, 1000000);
-    lot.getTicket(id);   // check the ticket exists before asking for the time
-    lot.unpark(id, readTime("Exit time"));
+    try
+    {
+        lot.getTicket(id);   // check the ticket exists before asking for the time
+        lot.unpark(id, readTime("Exit time"));
+    }
+    catch (const ParkingException &)
+    {
+        // Add context here, then pass the SAME exception object on to main's handlers.
+        cout << "\nUnpark of ticket " << id << " failed:";
+        throw;   // rethrow (not "throw e;", which would copy and slice the exception)
+    }
     cout << lot.getTicket(id);   // shows exit time and fee
     lot.saveToFile(DATA_FILE);
 }
@@ -207,9 +216,30 @@ int main()
             case 0:  cout << "Goodbye!\n"; break;
             }
         }
-        catch (const ParkingException &e)   // every system error ends up here
+        // Handlers are tried top to bottom and the FIRST match wins, so the most
+        // specific (most derived) types must come first. A LotFullException IS-A
+        // ParkingException, so if that handler came first it would catch it and the
+        // LotFullException handler below it could never run.
+        catch (const LotFullException &e)
         {
             cout << "\nError: " << e.what() << "\n";
+            cout << "Hint: try again after a vehicle leaves.\n";
+        }
+        catch (const DuplicateVehicleException &e)
+        {
+            cout << "\nError: " << e.what() << "\n";
+        }
+        catch (const ParkingException &e)   // every other parking error
+        {
+            cout << "\nError: " << e.what() << "\n";
+        }
+        catch (const exception &e)          // anything else from the standard library
+        {
+            cout << "\nUnexpected error: " << e.what() << "\n";
+        }
+        catch (...)                         // last resort: any other thrown type
+        {
+            cout << "\nUnknown error.\n";
         }
     } while (choice != 0);
 

@@ -32,14 +32,14 @@ A parking lot manager written in C++ for an Object-Oriented Programming course. 
 | **Constructors** | Default and parameterized constructors in every class. Constructors also validate (`Time`, `Member`, `Vehicle`) |
 | **Encapsulation** | All data members are `private`, changed only through methods like `Slot::occupy()` / `release()` |
 | **Abstraction** | Front ends only call `park()`, `unpark()`, `writeReport()` and so on. Slot search, billing and file formats stay hidden in `ParkingLot` |
-| **Inheritance** | `Bike`, `Car`, `Truck` inherit from `Vehicle`. `HourlyPricing`, `PeakHourPricing`, `DayPassPricing` inherit from `PricingStrategy`. All exceptions inherit from `ParkingException` |
-| **Polymorphism** | Pure virtual functions (`getRatePerHour()`, `getRequiredSlot()`, `calculateFee()`) are called through base-class pointers. The fee depends on *both* the vehicle type and the active pricing plan at runtime |
+| **Inheritance** | `Bike`, `Car`, `Truck` inherit from `Vehicle`. `HourlyPricing`, `PeakHourPricing`, `DayPassPricing` inherit from `PricingStrategy`. All exceptions inherit from `ParkingException`, which inherits from `std::runtime_error` (three levels). Constructors call their base constructor (`Bike(...) : Vehicle(plate)`). Construction/destruction order is shown in `Demos/oop_internals_demo.cpp` |
+| **Polymorphism** | Pure virtual functions (`getRatePerHour()`, `getRequiredSlot()`, `calculateFee()`) are called through base-class pointers. The fee depends on *both* the vehicle type and the active pricing plan at runtime. Virtual destructors make deleting a derived object through a base pointer safe. The hidden vptr and the shared vtable are shown in `Demos/oop_internals_demo.cpp` |
 | **Abstract classes** | `Vehicle` and `PricingStrategy` cannot be created directly |
 | **Composition** | `ParkingLot` has `Floor`s, `Floor` has `Slot`s, `Ticket` has two `Time`s and a `Vehicle` |
 | **Operator Overloading** | `Time::operator-` (minutes between), `Time::operator<` (earlier than), `operator<<` for `Time` and `Ticket` |
-| **Templates** | `Repository<K, V>`, a generic store used for tickets (`int → Ticket`), members (`string → Member`) and parked vehicles (`string → int`) |
+| **Templates** | **Function template** `inRange<T>(value, lo, hi)` (used by the console `readInt` and the `Time` checks). **Class template** `Repository<K, V>`, a generic store used for tickets (`int → Ticket`), members (`string → Member`) and parked vehicles (`string → int`) |
 | **STL** | `vector`, `map`, `string`, `shared_ptr`, `unique_ptr`, `make_shared`, `make_unique` |
-| **Exception Handling** | Custom exceptions: `LotFullException`, `DuplicateVehicleException`, `InvalidTicketException`, `InvalidTimeException`, `InvalidInputException`. Each front end catches them in **one** `try/catch` |
+| **Exception Handling** | Custom exceptions: `LotFullException`, `DuplicateVehicleException`, `InvalidTicketException`, `InvalidTimeException`, `InvalidInputException`. The console `main` uses **ordered `catch` blocks**: `LotFullException` (adds a hint), `DuplicateVehicleException`, `ParkingException`, `std::exception`, then `catch (...)`. Derived types come before their base. `doUnpark` catches a `ParkingException`, prints context, and **rethrows with `throw;`**. The GUI uses the chain `ParkingException`, `std::exception`, `catch (...)` |
 | **File Streams** | `ofstream` / `ifstream` for save/load and CSV export. `ostringstream` turns reports into GUI text |
 | **Factory functions** | `makeVehicle(type, plate)` and `makePricing(type)` create the right subclass |
 
@@ -50,7 +50,7 @@ A parking lot manager written in C++ for an Object-Oriented Programming course. 
 ```
 Smart-Parking-System/
 ├── Code/
-│   ├── ParkingSystem.h     # All class declarations + Repository<K,V> template + exceptions
+│   ├── ParkingSystem.h     # All class declarations + inRange<T> and Repository<K,V> templates + exceptions
 │   ├── Time.cpp            # Time: day + clock, operator-, operator<, operator<<
 │   ├── Vehicle.cpp         # Vehicle base class, Bike/Car/Truck, makeVehicle(), normalizePlate()
 │   ├── Slot.cpp            # Slot (with size) and Floor
@@ -60,6 +60,8 @@ Smart-Parking-System/
 │   ├── ParkingLot.cpp      # park / unpark / members / pricing
 │   ├── ParkingLotIO.cpp    # status, history, report, CSV export, save / load
 │   └── main.cpp            # Console menu (the only file using cin/cout)
+├── Demos/
+│   └── oop_internals_demo.cpp  # Stand-alone demo: ctor/dtor order, vptr, vtable sharing (not part of the product)
 ├── Visual_CPP/
 │   ├── ParkingLot_Win32.cpp  # Win32 desktop GUI (replaces main.cpp)
 │   └── README_VISUAL_CPP.md  # GUI build guide
@@ -122,6 +124,17 @@ Then run it:
 | Windows Command Prompt (`cmd`) | `parking` |
 | Windows PowerShell | `.\parking` |
 | Linux / macOS / Git Bash | `./parking` |
+
+### OOP internals demo (optional, not part of the app)
+
+A small separate program that prints constructor/destructor order, proves the hidden vptr with `sizeof`, and shows dynamic binding. Run from the project root:
+
+```bash
+g++ -std=c++17 -Wall -Wextra -I Code Demos/oop_internals_demo.cpp Code/Vehicle.cpp -o oop_demo
+./oop_demo
+```
+
+On Windows use `oop_demo.exe` (PowerShell: `.\oop_demo.exe`). Delete the built file before submitting; it is an executable.
 
 ### Console app (Visual Studio)
 
@@ -189,7 +202,7 @@ Start with a clean lot: delete `parking_data.txt` if it exists, then run the con
 
 ### 3. Slot sizes and floors
 
-1. Park 3 trucks (`T1`, `T2`, `T3`). The first goes to **F1 S6**, the second to **F2 S6**, and the third gets **"no free slot can fit this Truck"**.
+1. Park 3 trucks (`T1`, `T2`, `T3`). The first goes to **F1 S6**, the second to **F2 S6**, and the third gets **"no free slot can fit this Truck"** (the console adds the hint "try again after a vehicle leaves").
 2. Park 5 bikes. The first four fill the Small slots (F1 S1, F1 S2, F2 S1, F2 S2) and the **fifth overflows into a Medium slot**.
 3. Menu `3` shows every slot with its size and who is parked there.
 
@@ -342,7 +355,7 @@ Status    : CLOSED
 - [x] Stream handling: save/load with `ofstream`/`ifstream`, plus CSV export
 - [x] GUI: Visual C++ desktop front end
 
-**New features:** slot sizes, multiple floors, pricing strategies, overnight stays, members, history, reports, CSV export and the `Repository<K,V>` template.
+**New features:** slot sizes, multiple floors, pricing strategies, overnight stays, members, history, reports, CSV export, the `Repository<K,V>` class template and the `inRange<T>` function template, ordered `catch` blocks with `catch (...)`, a rethrow, and the `Demos/` internals demo.
 
 ---
 
