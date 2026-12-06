@@ -114,8 +114,15 @@ The pricing plan in use **at exit** is the one that is charged.
 ```bash
 cd Code
 g++ *.cpp -o parking
-./parking          # on Windows: parking.exe
 ```
+
+Then run it:
+
+| Terminal | Command |
+| --- | --- |
+| Windows Command Prompt (`cmd`) | `parking` |
+| Windows PowerShell | `.\parking` |
+| Linux / macOS / Git Bash | `./parking` |
 
 ### Console app (Visual Studio)
 
