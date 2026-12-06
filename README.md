@@ -63,7 +63,6 @@ Smart-Parking-System/
 ├── Visual_CPP/
 │   ├── ParkingLot_Win32.cpp  # Win32 desktop GUI (replaces main.cpp)
 │   └── README_VISUAL_CPP.md  # GUI build guide
-├── REPORT.md               # Academic OOP report (mid-sem version)
 └── README.md
 ```
 
