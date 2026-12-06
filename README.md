@@ -32,8 +32,8 @@ A parking lot manager written in C++ for an Object-Oriented Programming course. 
 | **Constructors** | Default and parameterized constructors in every class. Constructors also validate (`Time`, `Member`, `Vehicle`) |
 | **Encapsulation** | All data members are `private`, changed only through methods like `Slot::occupy()` / `release()` |
 | **Abstraction** | Front ends only call `park()`, `unpark()`, `writeReport()` and so on. Slot search, billing and file formats stay hidden in `ParkingLot` |
-| **Inheritance** | `Bike`, `Car`, `Truck` inherit from `Vehicle`. `HourlyPricing`, `PeakHourPricing`, `DayPassPricing` inherit from `PricingStrategy`. All exceptions inherit from `ParkingException`, which inherits from `std::runtime_error` (three levels). Constructors call their base constructor (`Bike(...) : Vehicle(plate)`). Construction/destruction order is shown in `Demos/oop_internals_demo.cpp` |
-| **Polymorphism** | Pure virtual functions (`getRatePerHour()`, `getRequiredSlot()`, `calculateFee()`) are called through base-class pointers. The fee depends on *both* the vehicle type and the active pricing plan at runtime. Virtual destructors make deleting a derived object through a base pointer safe. The hidden vptr and the shared vtable are shown in `Demos/oop_internals_demo.cpp` |
+| **Inheritance** | `Bike`, `Car`, `Truck` inherit from `Vehicle`. `HourlyPricing`, `PeakHourPricing`, `DayPassPricing` inherit from `PricingStrategy`. All exceptions inherit from `ParkingException`, which inherits from `std::runtime_error` (three levels). Constructors call their base constructor (`Bike(...) : Vehicle(plate)`) |
+| **Polymorphism** | Pure virtual functions (`getRatePerHour()`, `getRequiredSlot()`, `calculateFee()`) are called through base-class pointers. The fee depends on *both* the vehicle type and the active pricing plan at runtime. Virtual destructors make deleting a derived object through a base pointer safe |
 | **Abstract classes** | `Vehicle` and `PricingStrategy` cannot be created directly |
 | **Composition** | `ParkingLot` has `Floor`s, `Floor` has `Slot`s, `Ticket` has two `Time`s and a `Vehicle` |
 | **Operator Overloading** | `Time::operator-` (minutes between), `Time::operator<` (earlier than), `operator<<` for `Time` and `Ticket` |
@@ -60,8 +60,6 @@ Smart-Parking-System/
 │   ├── ParkingLot.cpp      # park / unpark / members / pricing
 │   ├── ParkingLotIO.cpp    # status, history, report, CSV export, save / load
 │   └── main.cpp            # Console menu (the only file using cin/cout)
-├── Demos/
-│   └── oop_internals_demo.cpp  # Stand-alone demo: ctor/dtor order, vptr, vtable sharing (not part of the product)
 ├── Visual_CPP/
 │   ├── ParkingLot_Win32.cpp  # Win32 desktop GUI (replaces main.cpp)
 │   └── README_VISUAL_CPP.md  # GUI build guide
@@ -124,17 +122,6 @@ Then run it:
 | Windows Command Prompt (`cmd`) | `parking` |
 | Windows PowerShell | `.\parking` |
 | Linux / macOS / Git Bash | `./parking` |
-
-### OOP internals demo (optional, not part of the app)
-
-A small separate program that prints constructor/destructor order, proves the hidden vptr with `sizeof`, and shows dynamic binding. Run from the project root:
-
-```bash
-g++ -std=c++17 -Wall -Wextra -I Code Demos/oop_internals_demo.cpp Code/Vehicle.cpp -o oop_demo
-./oop_demo
-```
-
-On Windows use `oop_demo.exe` (PowerShell: `.\oop_demo.exe`). Delete the built file before submitting; it is an executable.
 
 ### Console app (Visual Studio)
 
@@ -355,14 +342,15 @@ Status    : CLOSED
 - [x] Stream handling: save/load with `ofstream`/`ifstream`, plus CSV export
 - [x] GUI: Visual C++ desktop front end
 
-**New features:** slot sizes, multiple floors, pricing strategies, overnight stays, members, history, reports, CSV export, the `Repository<K,V>` class template and the `inRange<T>` function template, ordered `catch` blocks with `catch (...)`, a rethrow, and the `Demos/` internals demo.
+**New features:** slot sizes, multiple floors, pricing strategies, overnight stays, members, history, reports, CSV export, the `Repository<K,V>` class template and the `inRange<T>` function template, ordered `catch` blocks with `catch (...)`, and a rethrow.
 
 ---
 
 ## Team
 
-_Add team member names and roll numbers here._
+- Mohit Kumar (CS25B0176)
+- Tharanesh Suresh Kannan (CS25B1054)
 
 ## Course
 
-Object-Oriented Programming (C++), final project submission.
+Object-Oriented Programming – 25CS2001, IIITDM Kancheepuram. End-semester project submission.
