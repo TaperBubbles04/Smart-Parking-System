@@ -195,7 +195,7 @@ void createControls(HWND hWnd) {
     makeLabel(hWnd, "Plate:", 665, 440, 75);      hHistPlate = makeEdit(hWnd, "", 745, 438, 100);
     makeButton(hWnd, "History", 855, 436, 105, 28, ID_BTN_HISTORY);
     makeLabel(hWnd, "Pricing:", 665, 475, 75);
-    hPricing = makeCombo(hWnd, 745, 473, 215, {"Hourly", "Peak Hour (+50% at 8-11 AM, 5-8 PM)", "Day Pass (8 h rate per 24 h)"},
+    hPricing = makeCombo(hWnd, 745, 473, 215, {"Hourly", "Peak Hour (+50% at busy times)", "Day Pass (8 h rate per 24 h)"},
                          lot.getPricingType() - 1);
     makeButton(hWnd, "Apply Pricing", 745, 506, 215, 28, ID_BTN_PRICING);
     makeButton(hWnd, "Lot Status", 665, 545, 145, 30, ID_BTN_STATUS);

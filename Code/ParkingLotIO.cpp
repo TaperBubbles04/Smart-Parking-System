@@ -96,7 +96,7 @@ void ParkingLot::writeReport(std::ostream& out) const {
 // ===================== CSV export =====================
 void ParkingLot::exportCSV(const std::string& fileName) const {
     std::ofstream file(fileName);
-    if (!file) {
+    if (!file.is_open()) {
         throw ParkingException("Could not create " + fileName + ".");
     }
 
@@ -124,7 +124,7 @@ void ParkingLot::exportCSV(const std::string& fileName) const {
 //   TICKET <id> <type> <plate> <floor> <slot> <entry d h m> <active> <exit d h m> <fee> <discount>
 void ParkingLot::saveToFile(const std::string& fileName) const {
     std::ofstream file(fileName);
-    if (!file) {
+    if (!file.is_open()) {
         throw ParkingException("Could not save data to " + fileName + ".");
     }
 
@@ -151,7 +151,7 @@ void ParkingLot::saveToFile(const std::string& fileName) const {
 
 bool ParkingLot::loadFromFile(const std::string& fileName) {
     std::ifstream file(fileName);
-    if (!file) {
+    if (!file.is_open()) {
         return false;   // first run: nothing saved yet
     }
 
