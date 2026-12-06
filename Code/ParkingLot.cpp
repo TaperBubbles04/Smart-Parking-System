@@ -1,87 +1,137 @@
 #include "ParkingSystem.h"
 
 ParkingLot::ParkingLot() {
-    for (int i = 0; i < MAX_SLOTS; i++) {
-        slots[i] = Slot(i + 1);     // slot numbers start from 1
-    }
-    ticketCount = 0;
+    reset();
 }
 
-int ParkingLot::findFreeSlot() const {
-    for (int i = 0; i < MAX_SLOTS; i++) {
-        if (slots[i].isFree()) {
-            return i;
+void ParkingLot::reset() {
+    floors.clear();
+    for (int f = 1; f <= FLOOR_COUNT; f++) {
+        floors.push_back(Floor(f, SMALL_PER_FLOOR, MEDIUM_PER_FLOOR, LARGE_PER_FLOOR));
+    }
+    tickets.clear();
+    members.clear();
+    parkedVehicles.clear();
+    setPricing(PRICING_HOURLY);
+    nextTicketId = 1;
+}
+
+// Best fit: try the smallest slot size the vehicle fits in first, lowest floor first.
+// So a bike only takes a medium slot when all small slots are full.
+Slot* ParkingLot::findFreeSlot(const Vehicle& v, int& floorNumber) {
+    for (int size = v.getRequiredSlot(); size <= LARGE; size++) {
+        for (Floor& f : floors) {
+            for (Slot& s : f.getSlots()) {
+                if (s.isFree() && s.getSize() == size) {
+                    floorNumber = f.getNumber();
+                    return &s;
+                }
+            }
         }
     }
-    return -1;
+    return nullptr;
 }
 
-bool ParkingLot::isAlreadyParked(const std::string& plate) const {
-    for (int i = 0; i < ticketCount; i++) {
-        if (tickets[i].isActive() && tickets[i].getVehicle().getPlate() == plate) {
-            return true;
-        }
+int ParkingLot::park(std::shared_ptr<Vehicle> v, const Time& entry) {
+    if (!v) {
+        throw InvalidInputException("No vehicle given.");
     }
-    return false;
-}
-
-int ParkingLot::park(const Vehicle& v, const Time& entry) {
-    if (isAlreadyParked(v.getPlate())) {
-        return -1;
+    if (parkedVehicles.contains(v->getPlate())) {
+        throw DuplicateVehicleException();
     }
 
-    int index = findFreeSlot();
-    if (index == -1 || ticketCount == MAX_TICKETS) {
-        return 0;
+    int floorNumber = 0;
+    Slot* slot = findFreeSlot(*v, floorNumber);
+    if (slot == nullptr) {
+        throw LotFullException("Sorry, no free slot can fit this " + v->getTypeName() + ".");
     }
 
-    int id = ticketCount + 1;
-    tickets[ticketCount] = Ticket(id, v, slots[index].getNumber(), entry);
-    slots[index].occupy(id);
-    ticketCount++;
-
+    int id = nextTicketId++;
+    tickets.add(id, Ticket(id, v, floorNumber, slot->getNumber(), entry));
+    slot->occupy(id);
+    parkedVehicles.add(v->getPlate(), id);
     return id;
 }
 
 int ParkingLot::unpark(int ticketId, const Time& exit) {
-    if (!isValidTicket(ticketId) || !tickets[ticketId - 1].isActive()) {
-        return -1;
+    if (!tickets.contains(ticketId)) {
+        throw InvalidTicketException("No ticket with ID " + std::to_string(ticketId) + ".");
+    }
+    Ticket& t = tickets.get(ticketId);
+    if (!t.isActive()) {
+        throw InvalidTicketException("Ticket " + std::to_string(ticketId) + " is already closed.");
+    }
+    if (exit < t.getEntryTime()) {   // overloaded operator<
+        throw InvalidTimeException("Exit time cannot be before entry time.");
     }
 
-    Ticket& t = tickets[ticketId - 1];
+    // Runtime polymorphism: the fee depends on the pricing plan AND the vehicle type
+    int fee = pricing->calculateFee(t.getVehicle(), t.getEntryTime(), exit);
 
-    if (exit - t.getEntryTime() < 0) {   // uses overloaded operator-
-        return -2;
+    std::string plate = t.getVehicle().getPlate();
+    int discount = 0;
+    if (members.contains(plate)) {
+        discount = fee * members.get(plate).getDiscountPercent() / 100;
     }
 
-    t.close(exit);
-    slots[t.getSlotNumber() - 1].release();
-
+    t.close(exit, fee - discount, discount);
+    floors[t.getFloorNumber() - 1].getSlot(t.getSlotNumber()).release();
+    parkedVehicles.remove(plate);
     return t.getFee();
 }
 
-int ParkingLot::getTotalSlots() const {
-    return MAX_SLOTS;
+void ParkingLot::addMember(const Member& m) {
+    members.add(m.getPlate(), m);   // adding the same plate again updates the member
 }
 
-int ParkingLot::getFreeSlots() const {
+bool ParkingLot::isMember(const std::string& plate) const {
+    return members.contains(normalizePlate(plate));
+}
+
+const Member& ParkingLot::getMember(const std::string& plate) const {
+    std::string key = normalizePlate(plate);
+    if (!members.contains(key)) {
+        throw InvalidInputException(key + " is not a member.");
+    }
+    return members.get(key);
+}
+
+void ParkingLot::setPricing(int type) {
+    pricing = makePricing(type);   // throws on a bad type, so the old plan stays
+    pricingType = type;
+}
+
+int ParkingLot::getPricingType() const {
+    return pricingType;
+}
+
+std::string ParkingLot::getPricingName() const {
+    return pricing->getName();
+}
+
+const std::vector<Floor>& ParkingLot::getFloors() const {
+    return floors;
+}
+
+int ParkingLot::getTotalSlots() const {
     int count = 0;
-    for (int i = 0; i < MAX_SLOTS; i++) {
-        if (slots[i].isFree()) {
-            count++;
-        }
+    for (const Floor& f : floors) {
+        count += (int)f.getSlots().size();
     }
     return count;
 }
 
-bool ParkingLot::isSlotFree(int slotNo) const {
-    return slots[slotNo - 1].isFree();
+int ParkingLot::getFreeSlots() const {
+    int count = 0;
+    for (const Floor& f : floors) {
+        count += f.getFreeCount();
+    }
+    return count;
 }
 
-bool ParkingLot::isValidTicket(int ticketId) const {
-    return ticketId >= 1 && ticketId <= ticketCount;
-}
-
-Ticket ParkingLot::getTicket(int ticketId) const {
-    return tickets[ticketId - 1];
+const Ticket& ParkingLot::getTicket(int ticketId) const {
+    if (!tickets.contains(ticketId)) {
+        throw InvalidTicketException("No ticket with ID " + std::to_string(ticketId) + ".");
+    }
+    return tickets.get(ticketId);
 }
