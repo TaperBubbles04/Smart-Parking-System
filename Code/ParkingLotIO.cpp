@@ -1,4 +1,4 @@
-// Reports, CSV export, and saving/loading the lot with file streams.
+// Reports, and saving/loading the lot with file streams.
 #include "ParkingSystem.h"
 #include <fstream>
 #include <sstream>
@@ -91,29 +91,6 @@ void ParkingLot::writeReport(std::ostream& out) const {
     out << "  Truck         : Rs. " << revenueByType[3] << "\n";
     out << "Discounts given : Rs. " << totalDiscount << "\n";
     out << "======================================\n";
-}
-
-// ===================== CSV export =====================
-void ParkingLot::exportCSV(const std::string& fileName) const {
-    std::ofstream file(fileName);
-    if (!file.is_open()) {
-        throw ParkingException("Could not create " + fileName + ".");
-    }
-
-    file << "TicketID,Plate,Type,Floor,Slot,EntryDay,EntryTime,ExitDay,ExitTime,Discount,Fee,Status\n";
-    for (const auto& item : tickets.getAll()) {
-        const Ticket& t = item.second;
-        file << t.getId() << ',' << t.getVehicle().getPlate() << ','
-             << t.getVehicle().getTypeName() << ',' << t.getFloorNumber() << ','
-             << t.getSlotNumber() << ',' << t.getEntryTime().getDay() << ','
-             << t.getEntryTime().clockString() << ',';
-        if (t.isActive()) {
-            file << ",,,,PARKED\n";
-        } else {
-            file << t.getExitTime().getDay() << ',' << t.getExitTime().clockString() << ','
-                 << t.getDiscount() << ',' << t.getFee() << ",CLOSED\n";
-        }
-    }
 }
 
 // ===================== Save / Load =====================

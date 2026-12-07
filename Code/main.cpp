@@ -7,7 +7,6 @@
 using namespace std;
 
 const string DATA_FILE = "parking_data.txt";
-const string CSV_FILE = "tickets.csv";
 
 // ---------- Safe input helpers (one whole line at a time, so bad input never breaks cin) ----------
 
@@ -134,12 +133,6 @@ void doPricing(ParkingLot &lot)
     lot.saveToFile(DATA_FILE);
 }
 
-void doExport(const ParkingLot &lot)
-{
-    lot.exportCSV(CSV_FILE);
-    cout << "\nAll tickets exported to " << CSV_FILE << "\n";
-}
-
 void showHelp()
 {
     cout << "\n=========== HOW THIS SYSTEM WORKS ===========\n";
@@ -194,10 +187,9 @@ int main()
         cout << "6. Add a member\n";
         cout << "7. Change pricing plan\n";
         cout << "8. Reports\n";
-        cout << "9. Export tickets to CSV\n";
-        cout << "10. How this system works\n";
+        cout << "9. How this system works\n";
         cout << "0. Exit\n";
-        choice = readInt("Choice: ", 0, 10);
+        choice = readInt("Choice: ", 0, 9);
 
         try
         {
@@ -211,8 +203,7 @@ int main()
             case 6:  doAddMember(lot); break;
             case 7:  doPricing(lot); break;
             case 8:  lot.writeReport(cout); break;
-            case 9:  doExport(lot); break;
-            case 10: showHelp(); break;
+            case 9:  showHelp(); break;
             case 0:  cout << "Goodbye!\n"; break;
             }
         }

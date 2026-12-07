@@ -12,12 +12,12 @@
 // Every error is a ParkingException, so one catch block can handle them all.
 class ParkingException : public std::runtime_error {
 public:
-    explicit ParkingException(const std::string& message) : std::runtime_error(message) {}
+    ParkingException(const std::string& message) : std::runtime_error(message) {}
 };
 
 class LotFullException : public ParkingException {
 public:
-    explicit LotFullException(const std::string& message) : ParkingException(message) {}
+    LotFullException(const std::string& message) : ParkingException(message) {}
 };
 
 class DuplicateVehicleException : public ParkingException {
@@ -27,17 +27,17 @@ public:
 
 class InvalidTicketException : public ParkingException {
 public:
-    explicit InvalidTicketException(const std::string& message) : ParkingException(message) {}
+    InvalidTicketException(const std::string& message) : ParkingException(message) {}
 };
 
 class InvalidTimeException : public ParkingException {
 public:
-    explicit InvalidTimeException(const std::string& message) : ParkingException(message) {}
+    InvalidTimeException(const std::string& message) : ParkingException(message) {}
 };
 
 class InvalidInputException : public ParkingException {
 public:
-    explicit InvalidInputException(const std::string& message) : ParkingException(message) {}
+    InvalidInputException(const std::string& message) : ParkingException(message) {}
 };
 
 
@@ -108,7 +108,7 @@ private:
     std::string plate;
 
 public:
-    explicit Vehicle(const std::string& plateNumber);
+    Vehicle(const std::string& plateNumber);
     virtual ~Vehicle();
 
     std::string getPlate() const;
@@ -121,7 +121,7 @@ public:
 
 class Bike : public Vehicle {
 public:
-    explicit Bike(const std::string& plateNumber);
+    Bike(const std::string& plateNumber);
     int getTypeCode() const override;
     std::string getTypeName() const override;
     int getRatePerHour() const override;
@@ -130,7 +130,7 @@ public:
 
 class Car : public Vehicle {
 public:
-    explicit Car(const std::string& plateNumber);
+    Car(const std::string& plateNumber);
     int getTypeCode() const override;
     std::string getTypeName() const override;
     int getRatePerHour() const override;
@@ -139,7 +139,7 @@ public:
 
 class Truck : public Vehicle {
 public:
-    explicit Truck(const std::string& plateNumber);
+    Truck(const std::string& plateNumber);
     int getTypeCode() const override;
     std::string getTypeName() const override;
     int getRatePerHour() const override;
@@ -327,7 +327,6 @@ public:
     void writeStatus(std::ostream& out) const;
     void writeHistory(std::ostream& out, const std::string& plate) const;
     void writeReport(std::ostream& out) const;
-    void exportCSV(const std::string& fileName) const;
     void saveToFile(const std::string& fileName) const;
     bool loadFromFile(const std::string& fileName);   // false if the file does not exist
 };

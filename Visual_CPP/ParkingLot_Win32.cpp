@@ -13,14 +13,13 @@
 #endif
 
 const char* DATA_FILE = "parking_data.txt";
-const char* CSV_FILE = "tickets.csv";
 
 ParkingLot lot;
 
 // Button IDs
 enum {
     ID_BTN_PARK = 101, ID_BTN_UNPARK, ID_BTN_MEMBER, ID_BTN_LOOKUP, ID_BTN_HISTORY,
-    ID_BTN_PRICING, ID_BTN_STATUS, ID_BTN_REPORT, ID_BTN_EXPORT, ID_BTN_CLEAR
+    ID_BTN_PRICING, ID_BTN_STATUS, ID_BTN_REPORT, ID_BTN_CLEAR
 };
 
 // Input controls
@@ -200,8 +199,7 @@ void createControls(HWND hWnd) {
     makeButton(hWnd, "Apply Pricing", 745, 506, 215, 28, ID_BTN_PRICING);
     makeButton(hWnd, "Lot Status", 665, 545, 145, 30, ID_BTN_STATUS);
     makeButton(hWnd, "Report", 815, 545, 145, 30, ID_BTN_REPORT);
-    makeButton(hWnd, "Export CSV", 665, 582, 145, 30, ID_BTN_EXPORT);
-    makeButton(hWnd, "Clear Output", 815, 582, 145, 30, ID_BTN_CLEAR);
+    makeButton(hWnd, "Clear Output", 665, 582, 295, 30, ID_BTN_CLEAR);
 
     refreshBays(hWnd);
 }
@@ -256,10 +254,6 @@ void handleButton(HWND hWnd, int id) {
         break;
     case ID_BTN_REPORT:
         lot.writeReport(out);
-        break;
-    case ID_BTN_EXPORT:
-        lot.exportCSV(CSV_FILE);
-        out << "All tickets exported to " << CSV_FILE << "\n";
         break;
     case ID_BTN_CLEAR:
         out << "Output cleared.\nReady for new actions...";

@@ -18,7 +18,6 @@ A parking lot manager written in C++ for an Object-Oriented Programming course. 
 | **Members** | Monthly Pass (30% off) and VIP (50% off), applied automatically at exit |
 | **Vehicle history** | All past tickets for a plate, with total paid |
 | **Reports** | Occupancy (overall and per floor), revenue by vehicle type, discounts given |
-| **CSV export** | Writes every ticket to `tickets.csv`, which opens in Excel |
 | **Auto save / load** | Lot state is saved to `parking_data.txt` after every change and restored on start |
 | **Input safety** | Wrong input never crashes or hangs the program. Plates ignore case and spaces (`tn 01-ab 1234` = `TN01AB1234`) |
 
@@ -40,7 +39,7 @@ A parking lot manager written in C++ for an Object-Oriented Programming course. 
 | **Templates** | **Function template** `inRange<T>(value, lo, hi)` (used by the console `readInt` and the `Time` checks). **Class template** `Repository<K, V>`, a generic store used for tickets (`int → Ticket`), members (`string → Member`) and parked vehicles (`string → int`) |
 | **STL** | `vector`, `map`, `string`, `shared_ptr`, `unique_ptr`, `make_shared`, `make_unique` |
 | **Exception Handling** | Custom exceptions: `LotFullException`, `DuplicateVehicleException`, `InvalidTicketException`, `InvalidTimeException`, `InvalidInputException`. The console `main` uses **ordered `catch` blocks**: `LotFullException` (adds a hint), `DuplicateVehicleException`, `ParkingException`, `std::exception`, then `catch (...)`. Derived types come before their base. `doUnpark` catches a `ParkingException`, prints context, and **rethrows with `throw;`**. The GUI uses the chain `ParkingException`, `std::exception`, `catch (...)` |
-| **File Streams** | `ofstream` / `ifstream` for save/load and CSV export. `ostringstream` turns reports into GUI text |
+| **File Streams** | `ofstream` / `ifstream` for save/load. `ostringstream` turns reports into GUI text |
 | **Factory functions** | `makeVehicle(type, plate)` and `makePricing(type)` create the right subclass |
 
 ---
@@ -58,7 +57,7 @@ Smart-Parking-System/
 │   ├── Pricing.cpp         # PricingStrategy and the 3 pricing plans
 │   ├── Member.cpp          # Member (Monthly Pass / VIP)
 │   ├── ParkingLot.cpp      # park / unpark / members / pricing
-│   ├── ParkingLotIO.cpp    # status, history, report, CSV export, save / load
+│   ├── ParkingLotIO.cpp    # status, history, report, save / load
 │   └── main.cpp            # Console menu (the only file using cin/cout)
 ├── Visual_CPP/
 │   ├── ParkingLot_Win32.cpp  # Win32 desktop GUI (replaces main.cpp)
@@ -155,8 +154,7 @@ See [Visual_CPP/README_VISUAL_CPP.md](Visual_CPP/README_VISUAL_CPP.md) for MSVC,
 6. Add a member
 7. Change pricing plan
 8. Reports
-9. Export tickets to CSV
-10. How this system works
+9. How this system works
 0. Exit
 ```
 
@@ -179,7 +177,7 @@ Start with a clean lot: delete `parking_data.txt` if it exists, then run the con
 
 | Input | Expected |
 | --- | --- |
-| Menu choice `abc` or `99` | "Please enter a number from 0 to 10." |
+| Menu choice `abc` or `99` | "Please enter a number from 0 to 9." |
 | Park with an empty plate | "Error: Plate number cannot be empty." |
 | Time `1 13 00 PM` or `1 9 PM` | Asks for the time again |
 | Park `tn01 ab1234` while TN01AB1234 is parked | "This vehicle is already parked." (plates are normalized) |
@@ -210,11 +208,10 @@ Park a truck at `1 11 00 PM` and unpark it at `2 8 30 AM`. Duration is **9 h 30 
 1. Menu `6` → plate `TN01AB1234`, name `Mohit Kumar`, plan `2` (VIP).
 2. Park and unpark that car (Peak Hour, 9:00 → 10:05 AM). The ticket shows **Discount Rs. 30** and **Fee Rs. 30**.
 
-### 7. History, reports and CSV
+### 7. History and reports
 
 - Menu `5` → `TN01AB1234` lists every visit and the total paid.
 - Menu `8` shows occupancy, revenue per vehicle type and discounts given.
-- Menu `9` creates `tickets.csv`. Open it in Excel and check that it has one row per ticket.
 
 ### 8. Save and load
 
@@ -279,7 +276,6 @@ You can also double-click `parking_gui.exe`. To start with an empty lot, delete 
 - **History**: enter `TN01AB1234` to see every visit and the total paid.
 - **Lot Status**: lists every slot and who is parked there.
 - **Report**: shows occupancy, revenue by vehicle type and discounts.
-- **Export CSV**: creates `Visual_CPP\tickets.csv`, which opens in Excel.
 
 ### 7. Save and reload
 
@@ -339,10 +335,10 @@ Status    : CLOSED
 - [x] Polymorphism: virtual `getRatePerHour()`, `getRequiredSlot()`, `calculateFee()`
 - [x] STL: `vector`, `map` and smart pointers replace fixed arrays
 - [x] Exception handling: custom exception classes replace return codes
-- [x] Stream handling: save/load with `ofstream`/`ifstream`, plus CSV export
+- [x] Stream handling: save/load with `ofstream`/`ifstream`
 - [x] GUI: Visual C++ desktop front end
 
-**New features:** slot sizes, multiple floors, pricing strategies, overnight stays, members, history, reports, CSV export, the `Repository<K,V>` class template and the `inRange<T>` function template, ordered `catch` blocks with `catch (...)`, and a rethrow.
+**New features:** slot sizes, multiple floors, pricing strategies, overnight stays, members, history, reports, the `Repository<K,V>` class template and the `inRange<T>` function template, ordered `catch` blocks with `catch (...)`, and a rethrow.
 
 ---
 

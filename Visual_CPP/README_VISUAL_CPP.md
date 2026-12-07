@@ -14,7 +14,7 @@ This folder contains the Win32 desktop interface (`ParkingLot_Win32.cpp`). It re
   - **Lookup**: shows any ticket by ID
   - **History**: shows every visit for a plate
   - **Pricing + Apply Pricing**: switches between Hourly, Peak Hour and Day Pass
-  - **Lot Status**, **Report**, **Export CSV** (`tickets.csv`) and **Clear Output**
+  - **Lot Status**, **Report** and **Clear Output**
 - **Errors:** any `ParkingException` (lot full, duplicate vehicle, bad ticket, bad time, empty plate…) is shown in a pop-up.
 - **Saving:** data is loaded from `parking_data.txt` on start and saved after every change, in the folder the program runs from.
 
